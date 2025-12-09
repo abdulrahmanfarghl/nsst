@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>متتبع دورة كرة القدم (بالتخزين المحلي) - تحليل وتوقعات</title>
+    <!-- تحميل Tailwind CSS من CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* تعريف الثوابت والألوان */
+        :root {
+            --primary: #4f46e5;
+            --secondary: #f59e0b;
+            --dark: #1f2937;
+            --light: #f9fafb;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--light);
+        }
+        /* تصميم مدخلات النتيجة */
+        .score-input {
+            width: 4rem;
+            text-align: center;
+            appearance: textfield; 
+        }
+        .score-input::-webkit-inner-spin-button, 
+        .score-input::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto space-y-10">
+        <header class="text-center p-6 bg-white rounded-xl shadow-lg border-b-4 border-indigo-600">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-indigo-700 mb-2">🏆 دورة كرة القدم ملاحة🏆2025</h1>
+            <p class="text-gray-600 text-lg">تحت اشراف (اتحاد طلاب من اجل مصر)</p>
+            <p class="text-gray-500 text-base mt-1">المنظمون: عبدالرحمن فرغل و زياد علاء</p>
+            <p class="text-xs text-indigo-400 mt-2">⚠️ البيانات محفوظة محلياً في متصفحك (Local Storage) ولن تتم مشاركتها.</p>
+        </header>
+        
+        <!-- جدول الترتيب (Standings Table) -->
+        <div id="standings-table-container" class="bg-white p-4 rounded-xl shadow-xl">
+            <h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">جدول الترتيب الحالي</h2>
+        </div>
+
+        <!-- جدول المباريات وإدخال النتائج (Match Input) -->
+        <div id="match-input-container" class="bg-white p-6 rounded-xl shadow-xl">
+            <h2 class="text-2xl font-bold text-dark mb-6 border-b pb-2 text-center">📝 إدخال نتائج المباريات</h2>
+        </div>
+
+        <!-- قائمة الهدافين (Top Scorers List) -->
+        <div id="top-scorers-container" class="bg-white p-4 rounded-xl shadow-xl">
+            <!-- سيتم عرض جدول الهدافين هنا -->
+        </div>
+        
+        <!-- قائمة نجوم المباراة (Man of the Match List) -->
+        <div id="mom-ranking-container" class="bg-white p-4 rounded-xl shadow-xl">
+            <!-- سيتم عرض جدول نجوم المباراة هنا -->
+        </div>
+
+        <!-- رسالة حفظ البيانات -->
+        <div id="save-message" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 px-4 py-2 bg-green-500 text-white rounded-lg shadow-xl hidden">
+            تم حفظ النتائج بنجاح في التخزين المحلي!
+        </div>
+        
+    </div>
+    
+    <script type="module">
+        // =========================================================================
+        //                 *** إعدادات التخزين المحلي (Local Storage) ***
+        // =========================================================================
+        const STORAGE_KEY = 'footballTournamentResults_v2'; // مفتاح تخزين فريد للبيانات
+        
+        let currentMatchResults = [];
+        let currentStandings = []; 
+        let expandedScorers = {}; 
+
+        // بيانات الدورة الأولية
+        const TEAM_NAMES = [
+            "خط النار", "الذئب المجروح", "شوقي وسام", "الزرازير", "الكتلان", "الجبال", "المزاريطه"
+        ];
+        
+        // جدول المباريات
+        const MATCH_SCHEDULE = [
+            // الجولة 1: الإثنين 8/12
+            [{ home: "خط النار", away: "الذئب المجروح", date: "الإثنين 8/12", time: "7:00" }, { home: "شوقي وسام", away: "الزرازير", date: "الإثنين 8/12", time: "7:40" }, { home: "الجبال", away: "المزاريطه", date: "الإثنين 8/12", time: "8:20" }],
+            // الجولة 2: الثلاثاء 9/12
+            [{ home: "الكتلان", away: "الذئب المجروح", date: "الثلاثاء 9/12", time: "5:00" }, { home: "خط النار", away: "المزاريطه", date: "الثلاثاء 9/12", time: "5:40" }, { home: "شوقي وسام", away: "الجبال", date: "الثلاثاء 9/12", time: "6:20" }],
+            // الجولة 3: الأربعاء 10/12
+            [{ home: "الكتلان", away: "الزرازير", date: "الأربعاء 10/12", time: "7:00" }, { home: "الذئب المجروح", away: "المزاريطه", date: "الأربعاء 10/12", time: "7:40" }, { home: "خط النار", away: "شوقي وسام", date: "الأربعاء 10/12", time: "8:20" }],
+            
+            // الجولة 4: الأحد 14/12
+            [{ home: "الكتلان", away: "المزاريطه", date: "الأحد 14/12", time: "7:00" }, 
+             { home: "الزرازير", away: "الجبال", date: "الأحد 14/12", time: "7:40" }, 
+             { home: "الذئب المجروح", away: "شوقي وسام", date: "الأحد 14/12", time: "8:20" }],
+             
+            // الجولة 5: الإثنين 15/12
+            [{ home: "الكتلان", away: "الجبال", date: "الإثنين 15/12", time: "7:00" }, 
+             { home: "المزاريطه", away: "شوقي وسام", date: "الإثنين 15/12", time: "7:40" }, 
+             { home: "الزرازير", away: "خط النار", date: "الإثنين 15/12", time: "8:20" }],
+             
+            // الجولة 6: الثلاثاء 16/12
+            [{ home: "الكتلان", away: "شوقي وسام", date: "الثلاثاء 16/12", time: "6:00" }, 
+             { home: "الجبال", away: "خط النار", date: "الثلاثاء 16/12", time: "6:40" }, 
+             { home: "الزرازير", away: "الذئب المجروح", date: "الثلاثاء 16/12", time: "7:20" }],
+             
+            // الجولة 7: الأربعاء 17/12
+            [{ home: "الكتلان", away: "خط النار", date: "الأربعاء 17/12", time: "7:00" }, 
+             { home: "الجبال", away: "الذئب المجروح", date: "الأربعاء 17/12", time: "7:40" }, 
+             { home: "المزاريطه", away: "الزرازير", date: "الأربعاء 17/12", time: "8:20" }]
+        ];
+
+        /**
+         * تهيئة مصفوفة نتائج المباريات بهياكل بيانات فارغة لجميع المباريات المجدولة.
+         * @returns {Array<Object>}
+         */
+        function initializeEmptyResults() {
+            const results = [];
+            MATCH_SCHEDULE.forEach((round, roundIndex) => {
+                round.forEach((match, matchIndex) => {
+                    results.push({
+                        round: roundIndex + 1,
+                        matchId: `${roundIndex + 1}-${matchIndex + 1}`,
+                        home: match.home,
+                        away: match.away,
+                        scoreHome: null,
+                        scoreAway: null,
+                        scorersHome: [], 
+                        scorersAway: [],
+                        manOfTheMatch: null 
+                    });
+                });
+            });
+            return results;
+        }
+
+
+        // --- وظائف التخزين المحلي (Local Storage Functions) ---
+
+        /**
+         * استرجاع البيانات المحفوظة من Local Storage.
+         */
+        function loadMatchResults() {
+            const storedData = localStorage.getItem(STORAGE_KEY);
+            const defaultResults = initializeEmptyResults();
+            
+            if (storedData) {
+                try {
+                    const loadedResults = JSON.parse(storedData);
+                    
+                    // التحقق من توافق عدد المباريات
+                    if (loadedResults.length === defaultResults.length) {
+                        // دمج البيانات المحملة مع الهيكل الافتراضي لضمان وجود جميع المفاتيح
+                        currentMatchResults = defaultResults.map(defaultMatch => {
+                            const loadedMatch = loadedResults.find(m => m.matchId === defaultMatch.matchId);
+                            if (loadedMatch) {
+                                return {
+                                    ...defaultMatch, // الاحتفاظ بـ round, home, away, matchId من الجدول الثابت
+                                    ...loadedMatch, // استبدال بالنتائج المحفوظة
+                                    // التأكد من أن الهدافين مصفوفات
+                                    scorersHome: Array.isArray(loadedMatch.scorersHome) ? loadedMatch.scorersHome : [],
+                                    scorersAway: Array.isArray(loadedMatch.scorersAway) ? loadedMatch.scorersAway : [],
+                                    manOfTheMatch: loadedMatch.manOfTheMatch || null
+                                };
+                            }
+                            return defaultMatch;
+                        });
+                        console.log("✅ تم تحميل البيانات من Local Storage بنجاح.");
+                        return;
+                    } else {
+                         console.warn("⚠️ Local Storage: عدد المباريات غير متطابق. سيتم إعادة تعيين البيانات.");
+                    }
+                } catch (e) {
+                    console.error("❌ Local Storage: خطأ في تحليل البيانات:", e);
+                }
+            }
+            
+            // إذا لم يكن هناك بيانات أو حدث خطأ، قم بالتهيئة بالبيانات الافتراضية
+            currentMatchResults = defaultResults;
+            console.log("ℹ️ Local Storage: تم التهيئة بالبيانات الافتراضية.");
+        }
+
+        /**
+         * حفظ البيانات في Local Storage.
+         */
+        function saveMatchResults(showSuccess = true) {
+            try {
+                // حفظ البيانات كـ سلسلة نصية JSON
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(currentMatchResults));
+                
+                if (showSuccess) {
+                    const msg = document.getElementById('save-message');
+                    msg.classList.remove('hidden');
+                    // إخفاء الرسالة بعد ثانيتين
+                    setTimeout(() => msg.classList.add('hidden'), 2000);
+                }
+            } catch (e) {
+                console.error("❌ Local Storage: خطأ في حفظ البيانات:", e);
+                // استخدام رسالة بسيطة في الواجهة في حالة الفشل
+                alert('عذراً، لم نتمكن من حفظ بياناتك محلياً.');
+            }
+        }
+
+
+        // --- منطق حسابات جدول الترتيب والهدافين (Calculation Logic) ---
+
+        function calculateStandings() {
+            const stats = {};
+            TEAM_NAMES.forEach(team => {
+                stats[team] = { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0, teamName: team };
+            });
+
+            currentMatchResults.forEach(match => {
+                const sH = match.scoreHome;
+                const sA = match.scoreAway;
+                const tH = match.home;
+                const tA = match.away;
+
+                if (sH != null && sA != null && !isNaN(sH) && !isNaN(sA)) {
+                    // تحديث عدد المباريات الملعوبة والأهداف
+                    stats[tH].played++;
+                    stats[tA].played++;
+                    stats[tH].goalsFor += sH;
+                    stats[tH].goalsAgainst += sA;
+                    stats[tA].goalsFor += sA;
+                    stats[tA].goalsAgainst += sH;
+
+                    // تحديث النقاط والفوز/التعادل/الخسارة
+                    if (sH > sA) { 
+                        stats[tH].won++;
+                        stats[tA].lost++;
+                        stats[tH].points += 3;
+                    } else if (sH < sA) { 
+                        stats[tA].won++;
+                        stats[tH].lost++;
+                        stats[tA].points += 3;
+                    } else { 
+                        stats[tH].drawn++;
+                        stats[tA].drawn++;
+                        stats[tH].points += 1;
+                        stats[tA].points += 1;
+                    }
+                }
+            });
+
+            let standingsArray = Object.values(stats).map(team => ({
+                ...team,
+                goalDifference: team.goalsFor - team.goalsAgainst
+            }));
+
+            standingsArray.sort((a, b) => {
+                if (b.points !== a.points) {
+                    return b.points - a.points; 
+                }
+                if (b.goalDifference !== a.goalDifference) {
+                    return b.goalDifference - a.goalDifference; 
+                }
+                return b.goalsFor - a.goalsFor; 
+            });
+
+            currentStandings = standingsArray; // تحديث الحالة العالمية
+            return standingsArray;
+        }
+
+        /**
+         * تجميع وحساب إجمالي الأهداف لكل هداف في الدورة بالكامل.
+         * @returns {Array<{name: string, goals: number}>} قائمة الهدافين مرتبة تنازلياً.
+         */
+        function calculateTopScorers() {
+            const scorerMap = new Map();
+
+            currentMatchResults.forEach(match => {
+                // تجميع هدافي الفريق المضيف
+                match.scorersHome.forEach(scorer => {
+                    // Normalize the name to ensure consistency
+                    const scorerName = scorer.name.trim(); 
+                    if (!scorerName) return; 
+
+                    const currentGoals = scorerMap.get(scorerName) || 0;
+                    scorerMap.set(scorerName, currentGoals + scorer.goals);
+                });
+
+                // تجميع هدافي الفريق الضيف
+                match.scorersAway.forEach(scorer => {
+                    // Normalize the name to ensure consistency
+                    const scorerName = scorer.name.trim();
+                    if (!scorerName) return; 
+
+                    const currentGoals = scorerMap.get(scorerName) || 0;
+                    scorerMap.set(scorerName, currentGoals + scorer.goals);
+                });
+            });
+
+            // تحويل الخريطة إلى مصفوفة
+            const topScorersArray = Array.from(scorerMap, ([name, goals]) => ({ name, goals }));
+
+            // ترتيب تنازلي حسب عدد الأهداف
+            topScorersArray.sort((a, b) => b.goals - a.goals);
+
+            return topScorersArray;
+        }
+        
+        /**
+         * حساب تكرار حصول اللاعب على جائزة نجم المباراة.
+         * @returns {Array<{name: string, awards: number}>} قائمة اللاعبين الأكثر حصولاً على الجائزة.
+         */
+        function calculateMoMRanking() {
+            const momMap = new Map();
+            currentMatchResults.forEach(match => {
+                const mom = match.manOfTheMatch?.trim();
+                if (mom) {
+                    const currentAwards = momMap.get(mom) || 0;
+                    momMap.set(mom, currentAwards + 1);
+                }
+            });
+            const momArray = Array.from(momMap, ([name, awards]) => ({ name, awards }));
+            // ترتيب تنازلي حسب عدد الجوائز
+            momArray.sort((a, b) => b.awards - a.awards);
+            return momArray;
+        }
+
+
+        // --- وظائف العرض (Rendering Functions) ---
+
+        function renderStandings(standings) {
+            const container = document.getElementById('standings-table-container');
+            let tableHTML = `
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr class="bg-gray-100 text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                <th class="px-3 py-3 text-right">#</th>
+                                <th class="px-3 py-3 text-right">الفريق</th>
+                                <th class="px-3 py-3 text-center">لعب</th>
+                                <th class="px-3 py-3 text-center">فاز</th>
+                                <th class="px-3 py-3 text-center">ت</th>
+                                <th class="px-3 py-3 text-center">خ</th>
+                                <th class="px-3 py-3 text-center">له</th>
+                                <th class="px-3 py-3 text-center">عليه</th>
+                                <th class="px-3 py-3 text-center">الفارق</th>
+                                <th class="px-3 py-3 text-center text-indigo-700 font-bold">نقاط</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+            `;
+
+            standings.forEach((team, index) => {
+                tableHTML += `
+                    <tr class="hover:bg-indigo-50 transition duration-150 ease-in-out">
+                        <td class="px-3 py-2 whitespace-nowrap text-sm font-medium text-gray-900">${index + 1}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-900 font-semibold">${team.teamName}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-500 text-center">${team.played}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-green-600 font-medium text-center">${team.won}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-yellow-600 font-medium text-center">${team.drawn}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-red-600 font-medium text-center">${team.lost}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-600 text-center">${team.goalsFor}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-600 text-center">${team.goalsAgainst}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm font-bold text-center ${team.goalDifference > 0 ? 'text-green-700' : team.goalDifference < 0 ? 'text-red-700' : 'text-gray-700'}">${team.goalDifference}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm font-extrabold text-indigo-800 text-center">${team.points}</td>
+                    </tr>
+                `;
+            });
+
+            tableHTML += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            container.innerHTML = `<h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">جدول الترتيب الحالي</h2>` + tableHTML;
+        }
+        
+        function renderTopScorers(scorers) {
+            const container = document.getElementById('top-scorers-container');
+            if (scorers.length === 0) {
+                 container.innerHTML = `
+                    <h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">⚽ قائمة الهدافين 🥇</h2>
+                    <p class="text-center text-gray-500 p-4">لم يتم تسجيل أي أهداف حتى الآن.</p>
+                 `;
+                 return;
+            }
+
+            let tableHTML = `
+                <h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">⚽ قائمة الهدافين 🥇</h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr class="bg-indigo-100 text-xs font-medium text-indigo-700 uppercase tracking-wider">
+                                <th class="px-4 py-3 text-right">#</th>
+                                <th class="px-4 py-3 text-right">اسم اللاعب</th>
+                                <th class="px-4 py-3 text-center">إجمالي الأهداف</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+            `;
+
+            scorers.forEach((scorer, index) => {
+                // تلوين المراكز الثلاثة الأولى
+                let rowClass = 'hover:bg-gray-50';
+                let rankDisplay = index + 1;
+                let goalColor = 'text-gray-700';
+
+                if (index === 0) {
+                    rowClass = 'bg-yellow-50/70 border-y-2 border-yellow-300 font-extrabold text-yellow-800';
+                    rankDisplay = '🥇 ' + rankDisplay;
+                    goalColor = 'text-yellow-700 font-extrabold';
+                } else if (index === 1) {
+                    rowClass = 'bg-gray-100 border-y border-gray-300 font-semibold';
+                    rankDisplay = '🥈 ' + rankDisplay;
+                    goalColor = 'text-gray-600 font-bold';
+                } else if (index === 2) {
+                    rowClass = 'bg-amber-50/70 border-y border-amber-300 font-medium';
+                    rankDisplay = '🥉 ' + rankDisplay;
+                    goalColor = 'text-amber-600 font-semibold';
+                }
+
+                tableHTML += `
+                    <tr class="${rowClass} transition duration-150 ease-in-out">
+                        <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-center">${rankDisplay}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 font-semibold">${scorer.name}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm text-center ${goalColor}">${scorer.goals}</td>
+                    </tr>
+                `;
+            });
+
+            tableHTML += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            container.innerHTML = tableHTML;
+        }
+        
+        function renderMoMRanking(momAwards) {
+            const container = document.getElementById('mom-ranking-container');
+            
+            if (momAwards.length === 0) {
+                 container.innerHTML = `
+                    <h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">🌟 جوائز نجوم المباراة (MoM)</h2>
+                    <p class="text-center text-gray-500 p-4">لم يتم اختيار أي نجم مباراة حتى الآن.</p>
+                 `;
+                 return;
+            }
+
+            let tableHTML = `
+                <h2 class="text-2xl font-bold text-dark mb-4 border-b pb-2 text-center">🌟 جوائز نجوم المباراة (MoM)</h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr class="bg-yellow-100 text-xs font-medium text-yellow-800 uppercase tracking-wider">
+                                <th class="px-4 py-3 text-right">#</th>
+                                <th class="px-4 py-3 text-right">اسم اللاعب</th>
+                                <th class="px-4 py-3 text-center">عدد الجوائز</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+            `;
+
+            momAwards.forEach((mom, index) => {
+                let rowClass = 'hover:bg-gray-50';
+                let rankDisplay = index + 1;
+                let awardColor = 'text-gray-700';
+
+                if (index === 0) {
+                    rowClass = 'bg-yellow-100/70 border-y-2 border-yellow-400 font-extrabold text-yellow-900';
+                    rankDisplay = '👑 ' + rankDisplay;
+                    awardColor = 'text-yellow-700 font-extrabold';
+                } else if (index === 1) {
+                    rowClass = 'bg-yellow-50 border-y border-yellow-200 font-semibold';
+                    rankDisplay = '⭐ ' + rankDisplay;
+                    awardColor = 'text-yellow-600 font-bold';
+                } else if (index === 2) {
+                    rowClass = 'bg-amber-50/70 border-y border-amber-300 font-medium';
+                    rankDisplay = '✨ ' + rankDisplay;
+                    awardColor = 'text-amber-600 font-semibold';
+                }
+
+                tableHTML += `
+                    <tr class="${rowClass} transition duration-150 ease-in-out">
+                        <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-center">${rankDisplay}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 font-semibold">${mom.name}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm text-center ${awardColor}">${mom.awards}</td>
+                    </tr>
+                `;
+            });
+
+            tableHTML += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            container.innerHTML = tableHTML;
+        }
+
+
+        /**
+         * دالة مساعدة لتحويل مصفوفة الهدافين إلى سلسلة نصية للعرض الموجز
+         * @param {Array<{name: string, goals: number}>} scorersArray 
+         * @returns {string}
+         */
+        function getScorersSummary(scorersArray) {
+            if (!scorersArray || scorersArray.length === 0) return 'لا يوجد';
+            return scorersArray.map(s => `${s.name} (${s.goals})`).join('، ');
+        }
+        
+        /**
+         * دالة مساعدة لتحديث نجم المباراة فقط عند تغيير التركيز (انتهاء الكتابة)
+         * @param {Event} event 
+         */
+        window.handleMoMChange = (event) => {
+            const input = event.target;
+            const matchId = input.getAttribute('data-match-id');
+            let value = input.value.trim();
+
+            const matchToUpdate = currentMatchResults.find(m => m.matchId === matchId);
+
+            if (matchToUpdate) {
+                // حفظ الاسم الفارغ كـ null
+                matchToUpdate.manOfTheMatch = value || null;
+            }
+
+            // يتم حفظ البيانات وإعادة الرسم فقط عند انتهاء الكتابة (onchange)
+            // نستخدم event.type للتأكد من أننا نحفظ فقط عند "change"
+            if (event.type === 'change') {
+                renderUI();
+                saveMatchResults(); 
+            }
+            
+            // في حالة oninput، لا نقوم بالحفظ أو إعادة الرسم لتجنب المقاطعة أثناء الكتابة
+        };
+
+
+        /** دالة لمعالجة تغيير اسم نجم المباراة */
+        window.handleMoMChangeOnChange = (event) => {
+            // نستخدم هذه الدالة فقط لمعالج الحدث 'onchange'
+            window.handleMoMChange(event);
+        };
+        
+        /** دالة لمعالجة تغيير اسم نجم المباراة أثناء الكتابة */
+        window.handleMoMChangeOnInput = (event) => {
+            // نستخدم هذه الدالة فقط لمعالج الحدث 'oninput'
+            // هذا لضمان تحديث قيمة الإدخال بشكل صحيح في الواجهة أثناء الكتابة
+            const input = event.target;
+            const matchId = input.getAttribute('data-match-id');
+            const matchToUpdate = currentMatchResults.find(m => m.matchId === matchId);
+            if (matchToUpdate) {
+                // تحديث القيمة في البيانات دون حفظ
+                matchToUpdate.manOfTheMatch = input.value;
+            }
+        };
+
+
+        /**
+         * دالة مساعدة لإنشاء واجهة إدخال الهدافين لكل فريق
+         */
+        function renderTeamScorers(match, teamType, result) {
+            const teamName = teamType === 'home' ? match.home : match.away;
+            const scorersArray = teamType === 'home' ? result.scorersHome : result.scorersAway;
+            const matchId = result.matchId;
+
+            let html = `<div class="p-3 bg-white rounded-lg shadow-inner">
+                <h5 class="text-md font-bold mb-2 text-indigo-600">${teamName}</h5>
+                
+                <!-- قائمة الهدافين الحاليين -->
+                <ul class="mb-3 space-y-1">`;
+                    
+            if (scorersArray && scorersArray.length > 0) {
+                scorersArray.forEach((s, index) => {
+                    html += `<li class="flex justify-between items-center text-sm p-2 bg-gray-100 rounded-md">
+                        <span>${s.name}</span>
+                        <div class="flex items-center space-x-2 space-x-reverse">
+                            <span class="font-bold text-green-700">${s.goals} أهداف</span>
+                            <button onclick="removeScorer('${matchId}', '${teamType}', ${index})" class="text-red-500 hover:text-red-700 transition" title="حذف الهداف">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>
+                    </li>`;
+                });
+            } else {
+                html += `<li class="text-sm text-gray-500 italic p-2">لا يوجد هدافون مسجلون.</li>`;
+            }
+
+            html += `</ul>
+
+                <!-- نموذج إضافة هداف جديد -->
+                <div class="flex flex-wrap items-end pt-2 border-t border-gray-200 gap-2">
+                    <input type="text" id="scorer-name-${matchId}-${teamType}" placeholder="اسم اللاعب" class="w-full sm:w-1/2 flex-grow p-2 text-sm border border-gray-300 rounded-md focus:ring-indigo-500" />
+                    <input type="number" min="1" id="scorer-goals-${matchId}-${teamType}" placeholder="أهداف" class="w-1/4 p-2 text-sm border border-gray-300 rounded-md text-center focus:ring-indigo-500" value="1" />
+                    <button onclick="addScorer('${matchId}', '${teamType}')" class="w-auto bg-green-500 hover:bg-green-600 text-white p-2 rounded-md transition duration-150 flex-shrink-0">
+                        إضافة
+                    </button>
+                </div>
+            </div>`;
+
+            return html;
+        }
+
+        function renderMatchInputs() {
+            const container = document.getElementById('match-input-container');
+            let matchHTML = '';
+
+            MATCH_SCHEDULE.forEach((round, roundIndex) => {
+                const roundNum = roundIndex + 1;
+                const roundResults = currentMatchResults.filter(r => r.round === roundNum);
+                
+                const firstMatchDate = round[0].date;
+                const dateDisplay = firstMatchDate && firstMatchDate !== 'سيحدد لاحقاً' ? 
+                    `<span class="text-sm font-medium text-gray-600">📅 ${firstMatchDate}</span>` : 
+                    `<span class="text-sm font-medium text-gray-400">📅 غير محددة</span>`;
+
+                matchHTML += `
+                    <div class="mb-8 border border-gray-200 p-4 rounded-lg bg-gray-50">
+                        <div class="flex justify-between items-center mb-4 border-b border-indigo-200 pb-2">
+                            <h3 class="text-xl font-bold text-indigo-600">⭐ الجولة ${roundNum}</h3>
+                            ${dateDisplay}
+                        </div>
+                        <div class="space-y-4">
+                `;
+
+                round.forEach((match, matchIndex) => {
+                    const matchId = `${roundNum}-${matchIndex + 1}`;
+                    const result = roundResults.find(r => r.matchId === matchId);
+                    
+                    const scoreHome = result ? result.scoreHome : '';
+                    const scoreAway = result ? result.scoreAway : '';
+                    // هنا نستخدم القيمة المحفوظة في حالة نجم المباراة، والتي قد تكون غير نهائية إذا كان المستخدم ما زال يكتب
+                    const manOfTheMatch = result ? result.manOfTheMatch : '';
+
+                    const scorersHome = result && Array.isArray(result.scorersHome) ? result.scorersHome : [];
+                    const scorersAway = result && Array.isArray(result.scorersAway) ? result.scorersAway : [];
+
+                    const matchTime = match.time || '';
+
+                    const isPlayed = scoreHome !== null && scoreAway !== null;
+                    const statusDisplay = isPlayed ? `<span class="text-sm text-green-600 font-semibold">مُلعبَة</span>` : 
+                                                    `<span class="text-sm text-gray-500 font-semibold">قادمة</span>`;
+                    
+                    const isExpanded = expandedScorers[matchId] === true;
+
+                    matchHTML += `
+                        <div class="bg-white rounded-lg shadow-md border border-gray-100 p-3 space-y-3">
+                            <!-- صف النتيجة والتفاصيل الرئيسية -->
+                            <div class="flex flex-col md:flex-row items-center justify-between space-y-2 md:space-y-0">
+                                
+                                <!-- Time Slot (Order 1 on Desktop) -->
+                                <div class="w-full md:w-1/4 flex justify-start items-center text-sm font-bold text-gray-700 md:order-1">
+                                    ${matchTime ? `<span class="text-indigo-600">⏱ ${matchTime}</span>` : `<span class="text-gray-500 text-xs">(الوقت غير محدد)</span>`}
+                                </div>
+
+                                <!-- Team Scores Input (Order 2 on Desktop) -->
+                                <div class="flex items-center justify-between w-full md:w-auto md:order-2 space-x-2 space-x-reverse">
+                                    <span class="text-gray-700 font-medium w-1/3 text-left hidden md:block">${match.home}</span>
+                                    <input 
+                                        type="number" 
+                                        min="0"
+                                        data-match-id="${matchId}" 
+                                        data-team="home" 
+                                        value="${scoreHome !== null ? scoreHome : ''}"
+                                        placeholder="0"
+                                        class="score-input p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 transition duration-150"
+                                        onchange="handleScoreChange(event)"
+                                    />
+                                    <span class="text-lg font-bold text-indigo-600"> - </span>
+                                    <input 
+                                        type="number" 
+                                        min="0"
+                                        data-match-id="${matchId}" 
+                                        data-team="away" 
+                                        value="${scoreAway !== null ? scoreAway : ''}"
+                                        placeholder="0"
+                                        class="score-input p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 transition duration-150"
+                                        onchange="handleScoreChange(event)"
+                                    />
+                                    <span class="text-gray-700 font-medium w-1/3 text-right hidden md:block">${match.away}</span>
+                                </div>
+                                
+                                <!-- Match Teams (Mobile View) -->
+                                <div class="flex justify-between w-full md:hidden text-sm font-semibold text-gray-800 px-2">
+                                    <span>${match.home}</span>
+                                    <span>${match.away}</span>
+                                </div>
+
+                                <!-- Status (Order 3 on Desktop) -->
+                                <div class="md:order-3 w-full md:w-1/4 flex justify-end">
+                                    ${statusDisplay}
+                                </div>
+                            </div>
+                            
+                            <!-- صف إدخال نجم المباراة -->
+                            <div class="mt-4 pt-3 border-t border-gray-100 flex items-center space-x-2 space-x-reverse bg-yellow-50/50 p-2 rounded-lg border border-yellow-200 shadow-sm">
+                                <span class="text-lg text-yellow-600">
+                                    <!-- SVG Star Icon -->
+                                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.01 8.72c-.783-.57-.381-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>
+                                </span>
+                                <label for="mom-input-${matchId}" class="text-sm font-semibold text-gray-800 whitespace-nowrap">نجم المباراة:</label>
+                                <input
+                                    id="mom-input-${matchId}"
+                                    type="text"
+                                    data-match-id="${matchId}"
+                                    value="${manOfTheMatch || ''}"
+                                    placeholder="أدخل اسم اللاعب"
+                                    class="flex-grow p-2 text-sm border-b-2 border-yellow-300 focus:border-yellow-500 rounded-md transition duration-150 shadow-inner bg-white/80"
+                                    onchange="handleMoMChangeOnChange(event)"
+                                    oninput="handleMoMChangeOnInput(event)"
+                                />
+                            </div>
+
+                            <!-- صف الهدافين الجديد (القابل للطي) -->
+                            <div class="mt-3 pt-3 border-t border-gray-100">
+                                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center cursor-pointer p-2 bg-indigo-50 hover:bg-indigo-100 rounded-md transition duration-150" 
+                                    onclick="toggleScorers('${matchId}')">
+                                    <div class="flex items-center space-x-2 space-x-reverse">
+                                        <svg id="arrow-${matchId}" class="w-4 h-4 text-indigo-700 transition-transform duration-300 ${isExpanded ? 'rotate-180' : 'rotate-0'}" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        <span class="font-bold text-indigo-700 text-sm">إدخال الهدافين</span>
+                                    </div>
+                                    <div class="mt-2 sm:mt-0 text-xs text-gray-600 w-full sm:w-auto text-right">
+                                        <span class="font-medium">${match.home}:</span> ${getScorersSummary(scorersHome)}
+                                    </div>
+                                </div>
+                                
+                                <div id="scorers-panel-${matchId}" class="${isExpanded ? 'block' : 'hidden'} p-3 space-y-4 bg-gray-50 rounded-b-lg border border-t-0 border-indigo-200">
+                                    <!-- هدافو الفريق المضيف -->
+                                    ${renderTeamScorers(match, 'home', result)}
+                                    <!-- هدافو الفريق الضيف -->
+                                    ${renderTeamScorers(match, 'away', result)}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                const teamsPlayingThisRound = round.map(m => [m.home, m.away]).flat();
+                const byeTeam = TEAM_NAMES.find(team => !teamsPlayingThisRound.includes(team));
+                
+                if (byeTeam) {
+                    matchHTML += `
+                        <div class="text-center text-sm text-gray-500 mt-2 p-2 bg-gray-100 rounded-md">
+                            **راحة (Bye):** ${byeTeam}
+                        </div>
+                    `;
+                }
+
+                matchHTML += `
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = `<h2 class="text-2xl font-bold text-dark mb-6 border-b pb-2 text-center">📝 إدخال نتائج المباريات</h2>` + matchHTML;
+        }
+
+        // --- وظائف منطق الهدافين ---
+
+        /** تبديل عرض/إخفاء لوحة الهدافين */
+        window.toggleScorers = (matchId) => {
+            // تبديل الحالة
+            expandedScorers[matchId] = !expandedScorers[matchId];
+            // إعادة رسم الواجهة لتطبيق التغيير
+            renderMatchInputs();
+        };
+
+        /** إضافة هداف جديد (أو زيادة عدد أهدافه إذا كان موجوداً) */
+        window.addScorer = (matchId, teamType) => {
+            // 1. جلب المدخلات
+            const nameInput = document.getElementById(`scorer-name-${matchId}-${teamType}`);
+            const goalsInput = document.getElementById(`scorer-goals-${matchId}-${teamType}`);
+            
+            const name = nameInput.value.trim();
+            const goals = parseInt(goalsInput.value);
+
+            if (name === "" || isNaN(goals) || goals <= 0) {
+                // رسالة خطأ بسيطة
+                nameInput.placeholder = "الاسم مطلوب!";
+                nameInput.classList.add('border-red-500');
+                setTimeout(() => nameInput.classList.remove('border-red-500'), 1500);
+                return;
+            }
+
+            // 2. البحث عن المباراة وتحديث البيانات
+            const matchToUpdate = currentMatchResults.find(m => m.matchId === matchId);
+            if (!matchToUpdate) return;
+            
+            const scorersArray = teamType === 'home' ? matchToUpdate.scorersHome : matchToUpdate.scorersAway;
+
+            // التحقق مما إذا كان اللاعب موجوداً بالفعل لتحديث عدد الأهداف
+            const existingIndex = scorersArray.findIndex(s => s.name === name);
+            
+            if (existingIndex > -1) {
+                // إذا كان اللاعب موجوداً، اضف الأهداف إلى العدد الحالي
+                scorersArray[existingIndex].goals += goals;
+            } else {
+                // إذا كان اللاعب جديداً، قم بإضافة إدخال جديد
+                scorersArray.push({ name, goals });
+            }
+            
+            // ترتيب المصفوفة حسب عدد الأهداف (تنازلي)
+            scorersArray.sort((a, b) => b.goals - a.goals);
+            
+            // 3. إعادة تعيين النموذج والحفظ وإعادة الرسم
+            nameInput.value = "";
+            goalsInput.value = 1;
+            saveMatchResults(); // حفظ في التخزين المحلي
+            renderUI(); 
+        };
+
+        /** حذف هداف مسجل */
+        window.removeScorer = (matchId, teamType, index) => {
+            const matchToUpdate = currentMatchResults.find(m => m.matchId === matchId);
+            if (!matchToUpdate) return;
+            
+            const scorersArray = teamType === 'home' ? matchToUpdate.scorersHome : matchToUpdate.scorersAway;
+            
+            // حذف العنصر في الموضع المحدد
+            scorersArray.splice(index, 1);
+
+            saveMatchResults(); // حفظ في التخزين المحلي
+            renderUI(); 
+        };
+
+
+        window.handleScoreChange = (event) => {
+            const input = event.target;
+            const matchId = input.getAttribute('data-match-id');
+            const teamType = input.getAttribute('data-team');
+            
+            let value = input.value.trim();
+            let score = value === "" ? null : parseInt(value);
+            
+            if (score < 0) {
+                score = 0; 
+                input.value = 0;
+            }
+            if (value !== "" && isNaN(score)) {
+                 score = null;
+                 input.value = "";
+            }
+
+
+            const matchToUpdate = currentMatchResults.find(m => m.matchId === matchId);
+
+            if (matchToUpdate) {
+                if (teamType === 'home') {
+                    matchToUpdate.scoreHome = score;
+                } else {
+                    matchToUpdate.scoreAway = score;
+                }
+            }
+            
+            renderUI();
+            saveMatchResults(); // حفظ في التخزين المحلي
+        };
+
+        function renderUI() {
+            calculateStandings(); 
+            const topScorers = calculateTopScorers(); 
+            const momAwards = calculateMoMRanking(); 
+            
+            renderStandings(currentStandings);
+            renderMatchInputs();
+            renderTopScorers(topScorers); 
+            renderMoMRanking(momAwards); 
+        }
+
+        // --- التهيئة والتنفيذ ---
+
+        /**
+         * تهيئة التطبيق: تحميل البيانات من Local Storage ثم عرض الواجهة.
+         */
+        function initApp() {
+            loadMatchResults(); 
+            renderUI();
+        }
+
+        initApp();
+        
+    </script>
+</body>
+</html>
